@@ -117,9 +117,14 @@ This is the live Scripps Pier underwater camera from
 https://coollab.ucsd.edu/pierviz/. The stream only loads while the popover is
 open.
 
-- **Save a still:** hover the video and click the camera button. It saves a
-  full-resolution frame (the player's native frame, e.g. 1920×1080) to
-  Downloads, or to another folder set in the gear menu's **Save Images To**.
+- **Save a still or record video:** hover the video for two buttons. The
+  camera saves a full-resolution frame (the player's native frame, e.g.
+  1920×1080) as a PNG. The video button records the feed to an H.264 MP4 at
+  full resolution. A red **REC** timer shows in the corner while recording;
+  click the button again to stop. Recordings stop on their own after 5
+  minutes, or when the popover closes; whatever was recorded is kept.
+  Files go to Downloads, or to another folder set in the gear menu's
+  **Save Images To**.
 - **Underwater visibility:** an estimate in feet, with a clarity rating and
   a likely range. A closed eye means it's too dark to estimate.
 - **Visibility history:** hourly reports from
@@ -165,7 +170,8 @@ Snapshots shown when you hover the history chart are cached in memory and in
       Weather/               NWS + Open-Meteo client and store, weather tab,
                              charts, tile and day popovers, day/night map
         Radar/               RainViewer frames, tile overlay, map view, radar card
-      PierCam/               cam player, frame capture, visibility estimator,
+      PierCam/               cam player, still capture, video recorder,
+                             visibility estimator,
                              model + weights, log, visibility history
       Shared/                units, location, glass styling, menu bar icons,
                              anchored popovers

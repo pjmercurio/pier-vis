@@ -14,6 +14,7 @@ struct PierCamView: View {
     @State private var capturing = false
     @State private var flash = false
     @State private var saved: (url: URL?, text: String)?
+    @ObservedObject private var recorder = FeedRecorder.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -45,19 +46,37 @@ struct PierCamView: View {
         ZStack {
             Color.white.opacity(flash ? 0.6 : 0).allowsHitTesting(false)
             if (hoveringFeed || capturing) && snapshot.point == nil {
-                Button(action: capture) {
-                    ZStack {
-                        Circle().fill(.black.opacity(0.45))
-                        Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
+                HStack(spacing: 14) {
+                    feedButton(help: "Save a full-resolution still of the live feed (gear menu ▸ Save Images To)",
+                               action: capture) {
                         if capturing { ProgressView().controlSize(.small).tint(.white) }
-                        else { Image(systemName: "camera.fill").font(.system(size: 19, weight: .medium)).foregroundStyle(.white) }
+                        else { Image(systemName: "camera.fill").font(.system(size: 19, weight: .medium)) }
                     }
-                    .frame(width: 50, height: 50)
-                    .contentShape(Circle())
+                    .disabled(capturing)
+                    feedButton(help: recorder.isRecording ? "Stop recording and save the video"
+                                                          : "Record the live feed to a video (gear menu ▸ Save Images To)",
+                               action: toggleRecording) {
+                        if recorder.finishing { ProgressView().controlSize(.small).tint(.white) }
+                        else if recorder.isRecording {
+                            RoundedRectangle(cornerRadius: 3).fill(Color.red).frame(width: 16, height: 16)
+                        } else {
+                            Image(systemName: "video.fill").font(.system(size: 18, weight: .medium))
+                        }
+                    }
+                    .disabled(recorder.finishing)
                 }
-                .buttonStyle(.plain)
-                .disabled(capturing)
-                .help("Save a full-resolution still of the live feed (gear menu ▸ Save Images To)")
+                .transition(.opacity)
+            }
+            if let start = recorder.startedAt {
+                VStack {
+                    HStack {
+                        RecordingBadge(start: start, finishing: recorder.finishing)
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(10)
+                .allowsHitTesting(false)
                 .transition(.opacity)
             }
             if let saved {
@@ -81,6 +100,47 @@ struct PierCamView: View {
         }
         .animation(.easeOut(duration: 0.15), value: hoveringFeed)
         .animation(.easeOut(duration: 0.2), value: saved?.text)
+        .animation(.easeOut(duration: 0.2), value: recorder.isRecording)
+    }
+
+    private func feedButton<Label: View>(help: String, action: @escaping () -> Void,
+                                         @ViewBuilder label: () -> Label) -> some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(.black.opacity(0.45))
+                Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
+                label().foregroundStyle(.white)
+            }
+            .frame(width: 50, height: 50)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func toggleRecording() {
+        if recorder.isRecording { recorder.stop(); return }
+        guard let web = estimator.liveWeb else { return }
+        Task {
+            let error = await recorder.start(web) { result in
+                switch result {
+                case .saved(let url, let secs):
+                    let t = Int(secs.rounded())
+                    show(url, "Saved \(t / 60):\(String(format: "%02d", t % 60)) video to \(url.deletingLastPathComponent().lastPathComponent)")
+                case .failed(let msg):
+                    show(nil, msg)
+                }
+            }
+            if let error { show(nil, error) }
+        }
+    }
+
+    private func show(_ url: URL?, _ text: String) {
+        saved = (url, text)
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if saved?.text == text { saved = nil }
+        }
     }
 
     private func capture() {
@@ -247,5 +307,26 @@ private struct ClarityMeter: View {
             }
         }
         .help("Rough estimate from the water colour in the live feed. Poor < 8 ft · Fair 8–16 ft · Good 16–30 ft · Excellent 30+ ft")
+    }
+}
+
+/// "● REC 0:42" in the corner of the feed while recording.
+private struct RecordingBadge: View {
+    let start: Date
+    let finishing: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: start, by: 0.5)) { ctx in
+            let t = max(0, Int(ctx.date.timeIntervalSince(start)))
+            let blink = Int(ctx.date.timeIntervalSince(start) * 2) % 2 == 0
+            HStack(spacing: 5) {
+                Circle().fill(Color.red).frame(width: 8, height: 8).opacity(finishing || blink ? 1 : 0.35)
+                Text(finishing ? "Saving…" : "REC \(t / 60):\(String(format: "%02d", t % 60))")
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(.black.opacity(0.6), in: Capsule())
+        }
     }
 }

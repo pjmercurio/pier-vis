@@ -146,6 +146,9 @@ struct ContentView: View {
                         }
                     }
                 Divider()
+                Button("About PierVis") {
+                    DispatchQueue.main.async { About.show() }
+                }
                 Button("Quit PierVis") { NSApp.terminate(nil) }
             } label: {
                 Image(systemName: "gearshape")

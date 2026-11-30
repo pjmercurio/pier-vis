@@ -22,6 +22,25 @@ final class FeedCapture: NSObject, WKScriptMessageHandler {
         config.userContentController.add(self, name: Self.handlerName)
     }
 
+    /// Frames that announced themselves, newest first (the player iframe reports last).
+    func frames(of web: WKWebView) -> [WKFrameInfo] {
+        (frames[ObjectIdentifier(web)] ?? []).reversed()
+    }
+
+    /// "Scripps Pier 2026-11-30 at 08.12.03.ext" in the save folder, numbered if taken.
+    static func destination(_ date: Date, ext: String) -> URL {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let folder = saveFolder
+        var url = folder.appendingPathComponent("Scripps Pier \(f.string(from: date)).\(ext)")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("Scripps Pier \(f.string(from: date)) \(n).\(ext)"); n += 1
+        }
+        return url
+    }
+
     func forget(_ web: WKWebView) {
         frames[ObjectIdentifier(web)] = nil
     }
@@ -73,7 +92,7 @@ final class FeedCapture: NSObject, WKScriptMessageHandler {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
-        panel.message = "Choose where PierVis saves camera stills"
+        panel.message = "Choose where PierVis saves camera stills and videos"
         panel.directoryURL = saveFolder
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
@@ -87,7 +106,7 @@ final class FeedCapture: NSObject, WKScriptMessageHandler {
         var png: Data?
         var size = CGSize.zero
         // Newest frames first: the player iframe reports after the outer page.
-        for frame in (frames[ObjectIdentifier(web)] ?? []).reversed() {
+        for frame in frames(of: web) {
             guard let any = try? await web.callAsyncJavaScript(Self.grabJS, in: frame, contentWorld: .defaultClient),
                   let url = any as? String, let comma = url.firstIndex(of: ","),
                   let data = Data(base64Encoded: String(url[url.index(after: comma)...])),
@@ -110,15 +129,8 @@ final class FeedCapture: NSObject, WKScriptMessageHandler {
         }
         guard let png else { return .failed("No picture to capture") }
 
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let folder = Self.saveFolder
-        var url = folder.appendingPathComponent("Scripps Pier \(f.string(from: date)).png")
-        var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appendingPathComponent("Scripps Pier \(f.string(from: date)) \(n).png"); n += 1
-        }
+        let url = Self.destination(date, ext: "png")
+        let folder = url.deletingLastPathComponent()
         do {
             try png.write(to: url)
             return .saved(url, size)
